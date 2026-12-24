@@ -131,12 +131,18 @@ function setup() {
     if (!read_(ENT.pic_master).length) append_(ENT.pic_master, [{ id: 'PIC-01', name: 'Department Head Produksi', unit: 'Produksi', dept: 'Produksi', active: true }, { id: 'PIC-02', name: 'Management Support', unit: 'Management', dept: 'Management Support', active: true }]);
     if (!p.getProperty('SECRET')) p.setProperty('SECRET', Utilities.getUuid() + Utilities.getUuid());
     if (!p.getProperty('ADMIN_READY') && !p.getProperty('SETUP_CODE')) p.setProperty('SETUP_CODE', Utilities.getUuid().replace(/-/g, '').slice(0, 10).toUpperCase());
-    ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'tarikErp') ScriptApp.deleteTrigger(t); });
-    ScriptApp.newTrigger('tarikErp').timeBased().everyMinutes(30).create();
+    aturJadwal();
     var blank = ss_().getSheets().filter(function (s) { return /^(Sheet|Lembar)\s?1$/i.test(s.getName()) && s.getLastRow() === 0; })[0]; if (blank && ss_().getSheets().length > 1) ss_().deleteSheet(blank);
     bump_('cfg'); bump_('pic_master');
   } finally { lock.releaseLock(); }
   tell_('Database siap. Data Mini ERP ditarik otomatis tiap 30 menit setelah kunci disimpan.');
+}
+/* jadwal: tiap 30 menit, dan penutupan hari tiap tengah malam WITA (Google menjalankannya antara 00.00 dan 00.30) */
+function aturJadwal() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (['tarikErp', 'tutupHari'].indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('tarikErp').timeBased().everyMinutes(30).create();
+  ScriptApp.newTrigger('tutupHari').timeBased().atHour(0).nearMinute(15).everyDays(1).inTimezone(TZ).create();
+  console.log('Jadwal aktif: ' + ScriptApp.getProjectTriggers().map(function (t) { return t.getHandlerFunction(); }).join(', '));
 }
 function tell_(m) { try { SpreadsheetApp.getUi().alert(m); } catch (e) { console.log(m); } }
 function simpanKunci() {
@@ -157,8 +163,8 @@ function mulaiMrp_(mrp, jalan) {
 }
 function num_(v) { return v === null || v === undefined || v === '' || !isFinite(v) ? null : Number(v); }
 /* selisih antara total terbaru dan jumlah yang sudah tercatat = pengisian baru, diberi tanggal hari ini. Qty PO dihitung sejak finish good mulai diisi atau ada grup yang selesai / lewat deadline */
-function catatIsi_(baris, arsip) {
-  var p = props_(), first = !p.getProperty('ISI_MULAI'), hari = first ? ISI_AWAL : today_(), jenis = first ? 'Saldo awal' : 'Pengisian', cur = read_(TBL.isi), sum = {}, at = {}, ubah = false, baru = [], n = 0;
+function catatIsi_(baris, arsip, tgl) {
+  var p = props_(), first = !p.getProperty('ISI_MULAI'), hari = first ? ISI_AWAL : tgl || today_(), jenis = first ? 'Saldo awal' : 'Pengisian', cur = read_(TBL.isi), sum = {}, at = {}, ubah = false, baru = [], n = 0;
   if (arsip.length) { cur.forEach(function (o) { arsip.forEach(function (a) { if (o.vendor_id === a.vendor_id && o.mrp + ' ' + a.mulai.slice(0, 4) === a.mrp) { o.mrp = a.mrp; ubah = true; } }); }); if (ubah) { replaceAll_(TBL.isi, cur.map(strip_)); cur = read_(TBL.isi); } }
   cur.forEach(function (o) { var k = o.mrp + '|' + o.vendor_id, s = sum[k] = sum[k] || { mrp: o.mrp, vendor_id: o.vendor_id, vendor: o.vendor }; ISI_F.forEach(function (f) { s[f] = (s[f] || 0) + (o[f] || 0); }); if (o.d === hari && o.jenis === jenis) at[k] = o; });
   var proses = function (k, o, tot) {
@@ -169,9 +175,17 @@ function catatIsi_(baris, arsip) {
   Object.keys(sum).forEach(function (k) { if (!ada[k]) proses(k, sum[k], {}); });
   append_(TBL.isi, baru); if (first) p.setProperty('ISI_MULAI', today_()); if (n || ubah) bump_('isi'); return n;
 }
-function tarikErp() {
-  var p = props_(), st = { at: now_(), ok: false, msg: '' }, prev = {}; try { prev = JSON.parse(p.getProperty('ERP_STATUS') || '{}'); } catch (e) { }
-  st.dibuat = prev.dibuat || null; st.sukses = prev.sukses || null; st.isi_mulai = prev.isi_mulai || null;
+function kemarin_() { return new Date(Date.parse(today_() + 'T00:00:00Z') - 864e5).toISOString().slice(0, 10); }
+/* tarikan tengah malam: mencatat sisa pengisian hari yang baru berakhir. Dicoba sampai 3 kali bila Mini ERP gagal menjawab */
+function tutupHari() {
+  var s; for (var i = 0; i < 3; i++) { s = tarikErp(null, true); if (s.ok) break; if (i < 2) Utilities.sleep(30000); }
+  return s;
+}
+function tarikErp(e, tutup) {
+  var p = props_(), st = { at: now_(), ok: false, msg: '' }, prev = {}, jam = Number(st.at.slice(11, 13)); try { prev = JSON.parse(p.getProperty('ERP_STATUS') || '{}'); } catch (e) { }
+  st.dibuat = prev.dibuat || null; st.sukses = prev.sukses || null; st.isi_mulai = prev.isi_mulai || null; st.tutup = prev.tutup || null;
+  /* tarikan pertama sesudah tengah malam berisi pengisian hari sebelumnya, jadi diberi tanggal kemarin */
+  var tgl = (tutup === true && jam < 2) || (jam === 0 && prev.sukses && prev.sukses.slice(0, 10) < today_()) ? kemarin_() : today_();
   try {
     var key = p.getProperty('ERP_API_KEY'); if (!key) throw new Error('Kunci Mini ERP belum disimpan. Buka spreadsheet, menu Dashboard Produksi, Simpan kunci Mini ERP.');
     var r = UrlFetchApp.fetch(p.getProperty('ERP_API_URL') || ERP_URL_DEFAULT, { headers: { Authorization: 'Bearer ' + key }, muteHttpExceptions: true }), code = r.getResponseCode();
@@ -191,11 +205,12 @@ function tarikErp() {
       var tot = Object.keys(seen).length, live = {}; Object.keys(seen).forEach(function (k) { live[seen[k].mrp] = 1; });
       /* tarikan selalu lengkap: baris yang hilang pada MRP yang masih dikirim berarti sudah dikoreksi di ERP. MRP yang tidak dikirim lagi disimpan sebagai riwayat */
       var drop = 0; Object.keys(old).forEach(function (k) { if (seen[k]) return; if (live[old[k].mrp]) drop++; else seen[k] = strip_(old[k]); }); arsip.forEach(function (o) { seen[o.mrp + '|' + o.vendor_id] = o; });
-      if (tot) catatIsi_(Object.keys(seen).map(function (k) { return seen[k]; }), arsip);
+      if (tot) catatIsi_(Object.keys(seen).map(function (k) { return seen[k]; }), arsip, tgl);
       if (tot && (n || u || drop)) { replaceAll_(TBL.erp, Object.keys(seen).sort().map(function (k) { return seen[k]; })); bump_('erp'); }
       st.isi_mulai = p.getProperty('ISI_MULAI'); st.ok = true; st.dibuat = d.dibuat_pada || null; st.sukses = st.at; st.msg = tot + ' baris dibaca, ' + n + ' baru, ' + u + ' diperbarui' + (drop ? ', ' + drop + ' dihapus karena tidak ada lagi di ERP' : '') + '.';
     } finally { lock.releaseLock(); }
   } catch (e) { st.msg = String(e.message || e).slice(0, 300); }
+  if (tutup === true) st.tutup = { at: st.at, ok: st.ok, hari: tgl, msg: st.msg };
   p.setProperty('ERP_STATUS', JSON.stringify(st)); return st;
 }
 
