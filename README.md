@@ -44,6 +44,10 @@ Mini ERP API  →  Google Apps Script  →  Google Spreadsheet (database)
 
 KPI tanpa data tampil sebagai *No Data*, bukan nol.
 
+## Jadwal tarikan
+
+Data ditarik tiap 30 menit, dan sekali lagi tiap tengah malam WITA (Google menjalankannya antara 00.00 dan 00.30) untuk menutup hari. Pengisian yang terbaca pada tarikan pertama sesudah tengah malam diberi tanggal hari sebelumnya. Jadwal dipasang ulang dengan menjalankan fungsi `aturJadwal` di Apps Script.
+
 ## Masa laporan dan tanggal isi
 
 Laporan mencakup Desember 2026 sampai Desember 2027, mulai dari PO W47. Angka masuk ke bulan saat vendor **mengisinya**, bukan ke minggu kode PO.
