@@ -41,7 +41,7 @@ E.DEFAULT_SETTINGS = {
   jerseyBasis: 'inhouse_good',     // inhouse_good | inhouse_out | all_good
   roiMethod: 'transfer',           // transfer | vendor | investasi
   investment: 850000000,
-  scoreCap: 100, missing: 'renormalize', erpMode: 'gabung', erpLate: 'erp', mrpShift: 0, // gabung | transaksi ; erp | ketat
+  scoreCap: 100, missing: 'renormalize', erpMode: 'gabung', erpLate: 'erp', mrpShift: 0, mrpAktif: '', // gabung | transaksi ; erp | ketat
   // renormalize | zero
   significant: 5,                  // % perubahan relatif yang dianggap signifikan
   noUpdateDays: 7, dueSoonDays: 7, recurring: 2,
@@ -79,6 +79,13 @@ E.index = function (raw) {
   /* data Mini ERP: satu baris per MRP x vendor, ditempatkan pada minggu kalendernya (acuan hari Kamis) */
   D.lines = (raw.lines || []).slice(); D.erp = D.settings.erpMode === 'transaksi' ? [] : (raw.erp || []).filter(r => r.mulai);
   D.erpBad = (raw.erp || []).filter(r => !r.mulai);
+  /* PO berjalan = MRP terbaru yang sudah punya grup selesai atau lewat deadline. MRP sesudahnya disimpan terpisah dan belum dihitung */
+  D.erpAll = D.erp; D.erpNext = [];
+  if (D.erp.length) {
+    const kode = r => (r.mrp.match(/W\s*0?\d{1,2}/i) || [r.mrp])[0].toUpperCase().replace(/W\s*0?/, 'W'), hidup = r => r.done || (r.g_ok || 0) + (r.g_late || 0) + (r.g_over || 0) + (r.g_nodate || 0) > 0, pilih = String(D.settings.mrpAktif || '').trim().toUpperCase().replace(/^W?\s*0?(?=\d)/, 'W');
+    const max = l => l.reduce((m, r) => r.mulai > m ? r.mulai : m, ''), aktif = max(D.erp.filter(r => pilih && kode(r) === pilih)) || max(D.erp.filter(hidup)) || max(D.erp);
+    D.erpNext = D.erp.filter(r => r.mulai > aktif); D.erp = D.erp.filter(r => r.mulai <= aktif); D.erpLast = kode(D.erp.find(r => r.mulai === aktif)); D.erpManual = !!pilih && D.erpLast === pilih;
+  }
   const sh = 7 * (+D.settings.mrpShift || 0);
   D.erp.forEach(r => {
     r.asal = r.asal || r.mulai; r.mulai = E.addDays(r.asal, sh);
@@ -89,8 +96,8 @@ E.index = function (raw) {
   D.erpM = {}; D.erp.forEach(r => (D.erpM[r.d.slice(0, 7)] = D.erpM[r.d.slice(0, 7)] || []).push(r));
   let last = ''; [...(raw.daily || []), ...(raw.qc || [])].forEach(r => { if (r.d > last) last = r.d; });
   let first = last; (raw.daily || []).forEach(r => { if (r.d < first) first = r.d; });
-  if (D.erp.length) { /* data sampai akhir minggu MRP terbaru, tidak melewati tanggal data ditarik */
-    const t = raw.erpDate || E.today(), z = D.erp.reduce((m, r) => r.mulai > m ? r.mulai : m, ''), e = E.addDays(z, 6) < t ? E.addDays(z, 6) : t; D.erpLast = D.erp.find(r => r.mulai === z).mrp.split('_')[0]; if (e > last) last = e; D.erp.forEach(r => { if (!first || r.mulai < first) first = r.mulai; }); }
+  if (D.erp.length) { /* data sampai akhir minggu PO berjalan, tidak melewati tanggal data ditarik */
+    const t = raw.erpDate || E.today(), z = D.erp.reduce((m, r) => r.mulai > m ? r.mulai : m, ''), e = E.addDays(z, 6) < t ? E.addDays(z, 6) : t; if (e > last) last = e; D.erp.forEach(r => { if (!first || r.mulai < first) first = r.mulai; }); }
   D.lastData = last || null; D.firstData = first || null;
   D.hol = new Set(D.settings.holidays || []);
   D.cache = new Map();
