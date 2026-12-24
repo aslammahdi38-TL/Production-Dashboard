@@ -47,7 +47,7 @@ const G = {
   /* series: {name,c,v:[...],w,dash,area,pt} */
   line: o => w => {
     const h = o.h || 230, all = o.s.flatMap(s => s.v).filter(v => v != null); if (!all.length) return none();
-    let lo = Math.min(...all), hi = Math.max(...all); if (o.zero) lo = Math.min(0, lo); else { const p = (hi - lo) * .12 || Math.abs(hi) * .05 || 1; lo = Math.max(o.min ?? -1e15, lo - p); hi = Math.min(o.max ?? 1e15, hi + p); }
+    let lo = Math.min(...all), hi = Math.max(...all); if (o.zero) lo = Math.min(0, lo); else { const p = (hi - lo) * .12 || Math.abs(hi) * .05 || 1; lo = Math.max(o.min ?? (lo >= 0 ? 0 : -1e15), lo - p); hi = Math.min(o.max ?? 1e15, hi + p); }
     const f = o.ax || o.f, F = frame(w, h, lo, hi, f), n = o.x.length, X = i => F.L + (n < 2 ? F.pw / 2 : F.pw * (i + .5) / n);
     const paths = o.s.map(s => { let d = '', pen = 0; s.v.forEach((v, i) => { if (v == null) { pen = 0; return; } d += (pen ? 'L' : 'M') + X(i).toFixed(1) + ' ' + F.Y(v).toFixed(1); pen = 1; }); const last = s.v.reduce((a, v, i) => v != null ? i : a, -1); return `<path class="ln ${s.c}" d="${d}" style="stroke-width:${s.w || 2}"/>` + (s.pt && last >= 0 ? `<circle class="pt ${s.c}" cx="${X(last)}" cy="${F.Y(s.v[last])}" r="4.500"/>` : ''); }).join('');
     const hit = o.x.map((x, i) => `<g class="hit"><line class="xh" x1="${X(i)}" x2="${X(i)}" y1="${F.T}" y2="${h - F.B}"/>${o.s.map(s => s.v[i] == null ? '' : `<circle class="pt ${s.c}" cx="${X(i)}" cy="${F.Y(s.v[i])}" r="4"/>`).join('')}<rect x="${X(i) - F.pw / n / 2}" y="0" width="${F.pw / n}" height="${h}"${tip((o.xt ? o.xt[i] : x) + '\n' + o.s.map(s => s.name + ': ' + (s.v[i] == null ? 'belum ada data' : o.f(s.v[i]))).join('\n'))}/></g>`).join('');
