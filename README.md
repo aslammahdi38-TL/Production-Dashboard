@@ -44,6 +44,10 @@ Mini ERP API  →  Google Apps Script  →  Google Spreadsheet (database)
 
 KPI tanpa data tampil sebagai *No Data*, bukan nol.
 
-PO berjalan adalah MRP terbaru yang sudah punya grup selesai atau lewat deadline di Mini ERP. MRP sesudahnya tampil di *Pengisian vendor per PO*, tetapi belum dihitung di KPI.
+## Masa laporan dan tanggal isi
 
-Periode vendor mengikuti kode MRP: W47 masuk minggu kalender ke-47. Bila produksi berjalan beberapa minggu setelah kode MRP, atur *Settings › Perhitungan › Geser minggu MRP*.
+Laporan mencakup Desember 2026 sampai Desember 2027, mulai dari PO W47. Angka masuk ke bulan saat vendor **mengisinya**, bukan ke minggu kode PO.
+
+API Mini ERP hanya mengirim total berjalan tanpa tanggal. Karena itu setiap tarikan (30 menit) dibandingkan dengan catatan sebelumnya, dan selisihnya disimpan di sheet *Pengisian Vendor* dengan tanggal hari itu. Angka yang sudah ada sebelum pencatatan dimulai tercatat sebagai *Saldo awal* tanggal 1 Desember 2026.
+
+Masa laporan dan PO pertama diatur di *Settings › Perhitungan*.
