@@ -30,7 +30,7 @@ const ROLES = {
 };
 
 const Store = {
-  uid: null, me: null, names: {}, token: null, long: false, cfg: {}, ent: {}, tbl: {}, erpRows: [], erp: null, erpAt: null, url: '', users: [], issues: {}, revs: {},
+  uid: null, me: null, names: {}, token: null, long: false, cfg: {}, ent: {}, tbl: {}, erpRows: [], isiRows: [], erp: null, erpAt: null, url: '', users: [], issues: {}, revs: {},
   D: null, state: 'loading', role: 'viewer', realRole: 'viewer', stale: false, ver: 0, listeners: [],
   on(f) { this.listeners.push(f); },
   emit() { clearTimeout(this._t); this._t = setTimeout(() => this.now(), 60); },
@@ -41,7 +41,7 @@ Store.build = function () {
   const c = this.cfg, L = k => (c[k] && c[k].list) || [];
   const raw = { lines: L('lines'), products: L('products'), process: L('process'), kpi: L('kpi'), settings: c.settings || {}, targets: c.targets || {}, pics: Object.values(this.ent.pic_master || {}) };
   for (const t in TABLES) raw[t] = this.tbl[t] || [];
-  raw.erp = (this.erpRows || []).map(r => Object.assign({}, r)); raw.erpDate = this.erpAt ? this.erpAt.slice(0, 10) : null;
+  raw.erp = (this.erpRows || []).map(r => Object.assign({}, r)); raw.isi = (this.isiRows || []).map(r => Object.assign({}, r)); raw.isiMulai = (this.erp || {}).isi_mulai || null; raw.erpDate = this.erpAt ? this.erpAt.slice(0, 10) : null;
   this.D = E.index(raw);
   const S = this.D.settings, today = E.today(), e = this.ent, rv = e.mgmt_reviews || {}, up = e.mom_updates || {};
   const aps = Object.values(e.action_plans || {}).map(a => E.apView(a, rv[a.id], S, today)).sort((a, b) => (a.due || '') < (b.due || '') ? -1 : 1);
@@ -79,13 +79,13 @@ async function derive(pw, salt) { const k = await crypto.subtle.importKey('raw',
 const SK = 'pmcc-sesi', idb = () => new Promise((ok, no) => { const q = indexedDB.open('pmcc', 1); q.onupgradeneeded = () => q.result.createObjectStore('c'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
 const cache = { async get() { try { const d = await idb(); return await new Promise(r => { const q = d.transaction('c').objectStore('c').get('d'); q.onsuccess = () => r(q.result); q.onerror = () => r(null); }); } catch (e) { return null; } }, async set(v) { try { const d = await idb(); d.transaction('c', 'readwrite').objectStore('c').put(v, 'd'); } catch (e) { } }, async clear() { try { const d = await idb(); d.transaction('c', 'readwrite').objectStore('c').clear(); } catch (e) { } } };
 Store.enter = function (r, long) { this.token = r.token; this.me = r.me; this.uid = r.me.id; this.long = long; const v = JSON.stringify({ token: r.token, me: r.me, long }); try { (long ? localStorage : sessionStorage).setItem(SK, v); } catch (e) { } };
-Store.logout = function (msg) { this.token = this.me = this.uid = this.preview = null; this.revs = {}; this.cfg = {}; this.ent = {}; this.tbl = {}; this.erpRows = []; this.erp = null; this.erpAt = null; this.users = []; this.raw = {}; try { localStorage.removeItem(SK); sessionStorage.removeItem(SK); } catch (e) { } cache.clear(); closeM(); this.state = 'login'; this.msg = msg || ''; this.now(); };
+Store.logout = function (msg) { this.token = this.me = this.uid = this.preview = null; this.revs = {}; this.cfg = {}; this.ent = {}; this.tbl = {}; this.erpRows = []; this.isiRows = []; this.erp = null; this.erpAt = null; this.users = []; this.raw = {}; try { localStorage.removeItem(SK); sessionStorage.removeItem(SK); } catch (e) { } cache.clear(); closeM(); this.state = 'login'; this.msg = msg || ''; this.now(); };
 
 const apply = d => {
   Object.entries(d).forEach(([c, v]) => {
     if (c === 'cfg') { Store.cfg = v; if (v.kpi) v.kpi.list = v.kpi.list.map(k => Object.assign({}, k)); return; }
     if (v && v.cols) {
-      const rows = v.rows.map(r => { const o = {}; v.cols.forEach((k, i) => o[k] = r[i]); return o; }); if (c === 'erp') { Store.erpRows = rows; return; }
+      const rows = v.rows.map(r => { const o = {}; v.cols.forEach((k, i) => o[k] = r[i]); return o; }); if (c === 'erp') { Store.erpRows = rows; return; } if (c === 'isi') { Store.isiRows = rows; return; }
       const kf = r => TABLES[c].key.map(k => r[k]).join('¦'), m = new Map(); let bad = 0, dup = 0; rows.forEach(r => { const mv = r[TABLES[c].month]; if (!/^\d{4}-\d\d-\d\d$/.test(mv || '') || TABLES[c].key.some(k => r[k] == null)) { bad++; return; } const k = kf(r); if (m.has(k)) dup++; m.set(k, r); }); Store.tbl[c] = [...m.values()]; Store.issues[c] = { bad, dup }; return;
     }
     const m = {}; v.forEach(o => { if (o.id) m[o.id] = o; }); Store.ent[c] = m;
@@ -97,7 +97,7 @@ Store.refresh = async function (all) {
   const run = async () => {
     const r = await api('data', { revs: all ? {} : this.revs }); if (!this.token) return; const ch = Object.keys(r.data).length || JSON.stringify(r.erp) !== JSON.stringify(this.erp) || JSON.stringify(r.me) !== JSON.stringify(this.me) || JSON.stringify(r.users || []) !== JSON.stringify(this.users) || this.stale || this.state !== 'ready';
     apply(r.data); this.revs = r.revs; this.erp = r.erp; this.erpAt = r.erp ? erpTime(r.erp.dibuat) || (r.erp.sukses || '').slice(0, 16) || null : null; this.me = r.me; this.url = r.url; this.users = r.users || []; this.users.forEach(u => this.names[u.id] = u.name); this.names[r.me.id] = r.me.name; this.stale = false; this.state = 'ready';
-    if (ch) { this.now(); cache.set({ u: this.uid, revs: this.revs, cfg: this.cfg, ent: this.ent, tbl: this.tbl, erpRows: this.erpRows, erp: this.erp, erpAt: this.erpAt, me: this.me, url: this.url, users: this.users }); }
+    if (ch) { this.now(); cache.set({ u: this.uid, revs: this.revs, cfg: this.cfg, ent: this.ent, tbl: this.tbl, erpRows: this.erpRows, isiRows: this.isiRows, erp: this.erp, erpAt: this.erpAt, me: this.me, url: this.url, users: this.users }); }
   };
   this._r = run().catch(e => { if (!this.token) return; if (this.state === 'ready') { if (!this.stale) { this.stale = true; this.now(); } } else { this.state = 'slow'; this.msg = e.message; this.now(); } }).finally(() => { this._r = null; });
   return this._r;
@@ -107,7 +107,7 @@ Store.start = async function () {
   if (!API()) { this.state = 'noapi'; this.now(); return; }
   if (!s) { this.state = 'login'; this.now(); return; }
   this.token = s.token; this.me = s.me; this.uid = s.me.id; this.long = s.long; const c = await cache.get();
-  if (c && c.u === this.uid && c.cfg && c.cfg.kpi) { Object.assign(this, { revs: c.revs, cfg: c.cfg, ent: c.ent, tbl: c.tbl, erpRows: c.erpRows, erp: c.erp, erpAt: c.erpAt, me: c.me, url: c.url, users: c.users || [] }); this.users.forEach(u => this.names[u.id] = u.name); this.names[this.me.id] = this.me.name; this.state = 'ready'; this.now(); }
+  if (c && c.u === this.uid && c.cfg && c.cfg.kpi && c.isiRows) { Object.assign(this, { revs: c.revs, cfg: c.cfg, ent: c.ent, tbl: c.tbl, erpRows: c.erpRows, isiRows: c.isiRows, erp: c.erp, erpAt: c.erpAt, me: c.me, url: c.url, users: c.users || [] }); this.users.forEach(u => this.names[u.id] = u.name); this.names[this.me.id] = this.me.name; this.state = 'ready'; this.now(); }
   await this.refresh();
 };
 Store.init = function () { this.start(); setInterval(() => { if (!document.hidden && this.token) this.refresh(); }, 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden && this.token) this.refresh(); }); };

@@ -41,7 +41,7 @@ E.DEFAULT_SETTINGS = {
   jerseyBasis: 'inhouse_good',     // inhouse_good | inhouse_out | all_good
   roiMethod: 'transfer',           // transfer | vendor | investasi
   investment: 850000000,
-  scoreCap: 100, missing: 'renormalize', erpMode: 'gabung', erpLate: 'erp', mrpShift: 0, mrpAktif: '', // gabung | transaksi ; erp | ketat
+  scoreCap: 100, missing: 'renormalize', erpMode: 'gabung', erpLate: 'erp', mulai: '2026-12-01', akhir: '2027-12-31', poAwal: 'W47', // gabung | transaksi ; erp | ketat
   // renormalize | zero
   significant: 5,                  // % perubahan relatif yang dianggap signifikan
   noUpdateDays: 7, dueSoonDays: 7, recurring: 2,
@@ -65,6 +65,7 @@ E.index = function (raw) {
   D.settings.esc = Object.assign({}, E.DEFAULT_SETTINGS.esc, (raw.settings || {}).esc || {});
   D.kpi = (raw.kpi && raw.kpi.length ? raw.kpi : E.DEFAULT_KPI).slice().sort((a, b) => a.id < b.id ? -1 : 1);
   D.targets = raw.targets || {};
+  { const a = D.settings.mulai, z = D.settings.akhir, dlm = d => (!a || d >= a) && (!z || d <= z); ['daily', 'qc', 'def', 'cost', 'vend', 'cap'].forEach(n => { raw[n] = D[n] = (raw[n] || []).filter(r => dlm(r.d)); }); raw.po = D.po = (raw.po || []).filter(o => !a || !(o.finish || o.due) || (o.finish || o.due) >= a || o.due >= a); }
   D.L = {}; (raw.lines || []).forEach(l => D.L[l.id] = l);
   D.P = {}; (raw.products || []).forEach(p => D.P[p.sku] = p);
   D.PIC = {}; (raw.pics || []).forEach(p => D.PIC[p.id] = p);
@@ -79,25 +80,24 @@ E.index = function (raw) {
   /* data Mini ERP: satu baris per MRP x vendor, ditempatkan pada minggu kalendernya (acuan hari Kamis) */
   D.lines = (raw.lines || []).slice(); D.erp = D.settings.erpMode === 'transaksi' ? [] : (raw.erp || []).filter(r => r.mulai);
   D.erpBad = (raw.erp || []).filter(r => !r.mulai);
-  /* PO berjalan = MRP terbaru yang sudah punya grup selesai atau lewat deadline. MRP sesudahnya disimpan terpisah dan belum dihitung */
-  D.erpAll = D.erp; D.erpNext = [];
-  if (D.erp.length) {
-    const kode = r => (r.mrp.match(/W\s*0?\d{1,2}/i) || [r.mrp])[0].toUpperCase().replace(/W\s*0?/, 'W'), hidup = r => r.done || (r.g_ok || 0) + (r.g_late || 0) + (r.g_over || 0) + (r.g_nodate || 0) > 0, pilih = String(D.settings.mrpAktif || '').trim().toUpperCase().replace(/^W?\s*0?(?=\d)/, 'W');
-    const max = l => l.reduce((m, r) => r.mulai > m ? r.mulai : m, ''), aktif = max(D.erp.filter(r => pilih && kode(r) === pilih)) || max(D.erp.filter(hidup)) || max(D.erp);
-    D.erpNext = D.erp.filter(r => r.mulai > aktif); D.erp = D.erp.filter(r => r.mulai <= aktif); D.erpLast = kode(D.erp.find(r => r.mulai === aktif)); D.erpManual = !!pilih && D.erpLast === pilih;
-  }
-  const sh = 7 * (+D.settings.mrpShift || 0);
-  D.erp.forEach(r => {
-    r.asal = r.asal || r.mulai; r.mulai = E.addDays(r.asal, sh);
+  /* Cakupan laporan: PO mulai dari poAwal. PO berjalan = PO terbaru yang sudah punya grup selesai atau lewat deadline */
+  const kode = r => (r.mrp.match(/W\s*0?\d{1,2}/i) || [r.mrp])[0].toUpperCase().replace(/W\s*0?/, 'W'), hidup = r => r.done || (r.g_ok || 0) + (r.g_late || 0) + (r.g_over || 0) + (r.g_nodate || 0) > 0, max = l => l.reduce((m, r) => r.mulai > m ? r.mulai : m, '');
+  const awal = D.erp.filter(r => kode(r) === String(D.settings.poAwal || '').toUpperCase()).reduce((m, r) => !m || r.mulai < m ? r.mulai : m, '');
+  D.erpAll = D.erp.filter(r => r.mulai >= awal); D.erp = D.erpAll.filter(r => hidup(r) || r.fg > 0); D.erpNext = D.erpAll.filter(r => !D.erp.includes(r));
+  { const z = max(D.erpAll.filter(hidup)) || max(D.erpAll); D.erpLast = z ? kode(D.erpAll.find(r => r.mulai === z)) : null; }
+  const EK = {};
+  D.erpAll.forEach(r => {
     let L = D.L[r.vendor_id]; if (!L) { L = { id: r.vendor_id, name: r.vendor, type: 'External Vendor', loc: 'Belum diisi', erp: 1 }; D.L[r.vendor_id] = L; D.lines.push(L); }
-    r.d = E.addDays(r.mulai, 3); r.o = { po: r.mrp, sku: '?', ln: r.vendor_id, pic: '?', L, P: P0, erp: r };
+    r.o = { po: r.mrp, sku: '?', ln: r.vendor_id, pic: '?', L, P: P0, erp: r }; EK[r.mrp + '|' + r.vendor_id] = r;
   });
-  D.erpIds = new Set(D.erp.map(r => r.vendor_id));
-  D.erpM = {}; D.erp.forEach(r => (D.erpM[r.d.slice(0, 7)] = D.erpM[r.d.slice(0, 7)] || []).push(r));
+  D.erpIds = new Set(D.erpAll.map(r => r.vendor_id));
+  /* pengisian bertanggal: periode laporan memakai tanggal angka diisi, bukan minggu kode PO */
+  D.isi = (raw.isi || []).filter(r => r.d && EK[r.mrp + '|' + r.vendor_id]); D.isi.forEach(r => { r.e = EK[r.mrp + '|' + r.vendor_id]; r.o = r.e.o; r.saldo = r.jenis === 'Saldo awal'; });
+  D.isiM = {}; D.isi.forEach(r => (D.isiM[r.d.slice(0, 7)] = D.isiM[r.d.slice(0, 7)] || []).push(r)); D.isiMulai = raw.isiMulai || null;
   let last = ''; [...(raw.daily || []), ...(raw.qc || [])].forEach(r => { if (r.d > last) last = r.d; });
   let first = last; (raw.daily || []).forEach(r => { if (r.d < first) first = r.d; });
-  if (D.erp.length) { /* data sampai akhir minggu PO berjalan, tidak melewati tanggal data ditarik */
-    const t = raw.erpDate || E.today(), z = D.erp.reduce((m, r) => r.mulai > m ? r.mulai : m, ''), e = E.addDays(z, 6) < t ? E.addDays(z, 6) : t; if (e > last) last = e; D.erp.forEach(r => { if (!first || r.mulai < first) first = r.mulai; }); }
+  if (D.erpAll.length) { const u = raw.erpDate || E.today(); if (u > last) last = u; }
+  D.mulai = D.settings.mulai || ''; D.akhir = D.settings.akhir || '9999-12-31'; if (last && last > D.akhir) last = D.akhir; if (last) first = D.mulai || first;
   D.lastData = last || null; D.firstData = first || null;
   D.hol = new Set(D.settings.holidays || []);
   D.cache = new Map();
@@ -112,11 +112,12 @@ const rowsIn = (D, name, from, to) => {
 };
 E.rowsIn = rowsIn;
 
-/* baris ERP pada satu periode. Rentang di dalam satu minggu memakai seluruh MRP minggu itu */
-E.erpIn = (D, from, to) => {
-  if (!D.erp || !D.erp.length) return [];
-  if (from === E.weekStart(from) && E.weekStart(to) === from && (to > from || to === E.asOf(D))) return D.erp.filter(r => r.mulai === from);
-  const o = []; E.months(from, to).forEach(m => (D.erpM[m] || []).forEach(r => { if (r.d >= from && r.d <= to) o.push(r); })); return o;
+/* pengisian vendor pada satu periode, dijumlahkan per PO dan vendor. y_fg dan cutT memakai kondisi terakhir pada periode itu */
+E.isiIn = (D, from, to) => { const o = []; if (D.isi && D.isi.length) E.months(from, to).forEach(m => (D.isiM[m] || []).forEach(r => { if (r.d >= from && r.d <= to) o.push(r); })); return o; };
+const ISI = ['qty_po', 'target', 'cut', 'fg', 'reject', 'rework', 'g_ok', 'g_late', 'g_nodate', 'sls'];
+E.erpGroup = l => {
+  const G = new Map(); l.forEach(r => { const k = r.mrp + '|' + r.vendor_id; let g = G.get(k); if (!g) { const e = r.e; G.set(k, g = { mrp: r.mrp, vendor_id: r.vendor_id, vendor: e.vendor, mulai: e.mulai, o: r.o, e, g: e.g, g_over: e.g_over, g_open: e.g_open, cap: e.cap, done: e.done, over: e.over, d: '', fgIsi: 0 }); ISI.forEach(f => g[f] = 0); } ISI.forEach(f => g[f] += r[f] || 0); if (!r.saldo) g.fgIsi += r.fg || 0; if (r.d >= g.d) { g.d = r.d; g.saldo = r.saldo; g.y_fg = r.y_fg; g.cutT = r.cut_t; } });
+  const p = (a, b) => b ? a / b * 100 : null; return [...G.values()].map(g => Object.assign(g, { y_cut: p(g.cut, g.target), r_rej: p(g.reject, g.fg + g.reject), ot: p(g.g_ok, g.g_ok + g.g_late) }));
 };
 
 /* ---------- filter dimensi ---------- */
@@ -157,15 +158,17 @@ E.agg = function (D, from, to, f) {
   if (D.cache.has(key)) return D.cache.get(key);
   const asOf = E.asOf(D), end = to < asOf ? to : asOf;
   const pick = n => { const r = rowsIn(D, n, from, to); return keys.length ? r.filter(x => matchO(x.o, f, keys)) : r; };
-  const E0 = E.erpIn(D, from, to), er = keys.length ? E0.filter(r => matchO(r.o, f, keys)) : E0, /* line yang datanya sudah datang dari Mini ERP tidak dihitung lagi dari spreadsheet, kecuali jersey */
-    own = r => { const o = r.o || r; return !D.erp.length || (o.L.type !== 'External Vendor' && (!D.erpIds.has(o.L.id) || !!o.P && o.P.cat === 'Jersey')); };
-  const daily = pick('daily').filter(own).concat(er.map(r => ({ d: r.d, po: r.mrp, plan: r.qty_po, out: r.fg, mp: null, hrs: null, o: r.o, erp: 1 })));
-  const qc = pick('qc').filter(own).concat(er.filter(r => (r.fg || 0) + (r.reject || 0) > 0).map(r => ({ d: r.d, po: r.mrp, insp: (r.fg || 0) + (r.reject || 0), good: r.fg || 0, defect: r.reject || 0, rework: r.rework || 0, rok: null, reject: r.reject || 0, o: r.o, erp: 1 })));
+  const I0 = E.isiIn(D, from, to), is = keys.length ? I0.filter(r => matchO(r.o, f, keys)) : I0, er = E.erpGroup(is), /* line yang datanya sudah datang dari Mini ERP tidak dihitung lagi dari spreadsheet, kecuali jersey */
+    own = r => { const o = r.o || r; return !D.erpAll.length || (o.L.type !== 'External Vendor' && (!D.erpIds.has(o.L.id) || !!o.P && o.P.cat === 'Jersey')); };
+  const daily = pick('daily').filter(own).concat(is.map(r => ({ d: r.d, po: r.mrp, plan: r.qty_po || 0, out: r.fg || 0, mp: null, hrs: null, o: r.o, erp: 1, saldo: r.saldo })));
+  const qc = pick('qc').filter(own).concat(is.filter(r => r.fg || r.reject || r.rework).map(r => ({ d: r.d, po: r.mrp, insp: (r.fg || 0) + (r.reject || 0), good: r.fg || 0, defect: r.reject || 0, rework: r.rework || 0, rok: null, reject: r.reject || 0, o: r.o, erp: 1 })));
   const cost = pick('cost'), vend = pick('vend');
   let def = pick('def'); if (f && f.proc) def = def.filter(r => r.proc === f.proc);
   const lk = keys.filter(k => E.LINE_DIMS.includes(k)), capOk = keys.length === lk.length;
   let cap = rowsIn(D, 'cap', from, to); if (lk.length) cap = cap.filter(r => matchO({ L: r.L }, f, lk));
-  cap = cap.filter(r => own({ L: r.L })).concat((capOk ? er : []).filter((r, i, l) => r.cap != null && l.findIndex(q => q.vendor_id === r.vendor_id && q.mulai === r.mulai) === i).map(r => ({ d: r.d, ln: r.vendor_id, inst: r.cap, avail: r.cap, mmin: null, run: null, down: null, L: r.o.L, erp: 1 })));
+  cap = cap.filter(r => own({ L: r.L }));
+  /* kapasitas vendor dari Mini ERP dibagi rata per hari kerja, dihitung sejak pengisian dicatat harian */
+  if (capOk && D.isiMulai) { const a = from > D.isiMulai ? from : D.isiMulai, C = new Map(); D.erp.forEach(r => { if (r.cap != null && (!keys.length || matchO(r.o, f, keys))) C.set(r.vendor_id, r); }); const hk = a <= end ? E.workdays(D, a, end) : 0; if (hk) C.forEach(r => cap.push({ d: a, ln: r.vendor_id, inst: r.cap * hk / D.settings.workdays.length, avail: r.cap * hk / D.settings.workdays.length, mmin: null, run: null, down: null, L: r.o.L, erp: 1 })); }
   const pos = D.po.filter(o => own(o) && (!keys.length || matchO(o, f, keys)));
   const A = { from, to, end, daily, qc, def, costRows: cost, vend, cap, capOk };
 
@@ -183,21 +186,21 @@ E.agg = function (D, from, to, f) {
   const made = o => sum((D.prod[o.po] || []).filter(r => r.d <= end), r => r.out);
   A.remain = o => Math.max(0, o.qty - made(o));
   const es = k => sum(er, r => r[k]); A.erp = er; A.hasTrx = daily.some(r => !r.erp);
-  A.g = er.length ? { g: es('g'), ok: es('g_ok'), late: es('g_late'), over: es('g_over'), open: es('g_open'), nodate: es('g_nodate') } : null;
-  const ey = er.filter(r => r.y_fg != null && r.cut); A.eyd = sum(ey, r => r.cut); A.eyn = sum(ey, r => r.cut * r.y_fg / 100);
-  const ec = er.filter(r => r.y_cut != null && r.target); A.yCut = ec.length ? sum(ec, r => r.cut) / sum(ec, r => r.target) * 100 : null; A.cut = er.length ? es('cut') : null;
-  /* kondisi terbuka memakai semua MRP sampai akhir periode, sama seperti PO outstanding */
-  const eo = (D.erp || []).filter(r => r.mulai <= end && !r.done && (!keys.length || matchO(r.o, f, keys))), el = eo.filter(r => r.over || r.g_over > 0); A.erpOpen = eo; A.gOver = sum(eo, r => r.g_over);
+  A.isi = is; A.g = er.length ? { g: es('g'), ok: es('g_ok'), late: es('g_late'), over: es('g_over'), open: es('g_open'), nodate: es('g_nodate') } : null;
+  const ey = er.filter(r => r.y_fg != null && r.cutT); A.eyd = sum(ey, r => r.cutT); A.eyn = sum(ey, r => r.cutT * r.y_fg / 100);
+  A.yCut = es('target') > 0 ? es('cut') / es('target') * 100 : null; A.cut = er.length ? es('cut') : null;
+  /* kondisi terbuka = keadaan terkini semua PO dalam laporan */
+  const eo = D.erp.filter(r => !r.done && (!keys.length || matchO(r.o, f, keys))), el = eo.filter(r => r.over || r.g_over > 0); A.erpOpen = eo; A.gOver = sum(eo, r => r.g_over);
   A.eWip = sum(eo, r => Math.max(0, (r.cut || 0) - (r.fg || 0) - (r.reject || 0)));
-  A.nTotal = A.poTotal + new Set([...er, ...eo]).size; A.nDone = A.done.length + er.filter(r => r.done).length; A.nOpen = A.open.length + eo.length; A.nLate = A.late.length + el.length;
+  A.nTotal = A.poTotal + new Set([...er.filter(r => r.e.done || D.erp.includes(r.e)).map(r => r.e), ...eo]).size; A.nDone = A.done.length + es('sls'); A.nOpen = A.open.length + eo.length; A.nLate = A.late.length + el.length;
   A.wip = pos.length ? sum(A.open.filter(o => o.start <= end), A.remain) : null;
   A.backlog = pos.length ? sum(A.late, A.remain) : null;
   if (er.length || eo.length) { A.wip = (A.wip || 0) + A.eWip; A.backlog = (A.backlog || 0) + sum(el, r => Math.max(0, (r.qty_po || 0) - (r.fg || 0))); }
 
   /* B. kapasitas */
   A.installed = A.hasCap ? sum(cap, r => r.inst) : null; A.available = A.hasCap ? sum(cap, r => r.avail) : null;
-  A.capOut = A.hasCap ? (() => { const s = new Set(cap.map(r => r.d + r.ln)); return sum(daily, r => s.has(r.d + r.o.ln) ? r.out : 0); })() : null;
-  A.util = capOk && A.hasCap ? div(A.capOut, A.available) : null;
+  A.capOut = A.hasCap ? (() => { const s = new Set(cap.filter(r => !r.erp).map(r => r.d + r.ln)), v = new Set(cap.filter(r => r.erp).map(r => r.ln)); return sum(daily, r => r.erp ? !r.saldo && v.has(r.o.ln) ? r.out : 0 : s.has(r.d + r.o.ln) ? r.out : 0); })() : null;
+  A.util = capOk && A.hasCap && daily.some(r => !r.saldo) ? div(A.capOut, A.available) : null;
   const mc = cap.filter(r => r.mmin != null && r.mmin !== '');
   A.mmin = mc.length ? sum(mc, r => r.mmin) : null; A.down = mc.length ? sum(mc, r => r.down) : null;
   A.mutil = mc.length && capOk ? div(sum(mc, r => r.run), A.mmin) : null;
@@ -254,7 +257,7 @@ E.ach = (k, a, t) => {
   let r;
   if (k.dir === 'down') r = k.method === 'linear' ? 2 - a / t : a <= 0 ? 2 : t / a;
   else r = k.method === 'loss' ? (100 - a <= 0 ? 2 : (100 - t) / (100 - a)) : t ? a / t : null;
-  return r == null ? null : Math.max(0, r) * 100;
+  return r == null ? null : Math.min(k.dir === 'down' ? 2 : 1e9, Math.max(0, r)) * 100;
 };
 E.status = (k, a, t) => {
   if (a == null) return 'none';
@@ -277,11 +280,12 @@ E.kpis = function (D, p, f) {
 };
 
 /* ---------- periode ---------- */
-E.PRESETS = { day: 'Harian', week: 'This Week', mtd: 'MTD', month: 'This Month', lastmonth: 'Last Month', qtd: 'QTD', ytd: 'YTD', year: 'Tahun', lastyear: 'Last Year', custom: 'Custom' };
+E.PRESETS = { lap: 'Seluruh laporan', day: 'Harian', week: 'This Week', mtd: 'MTD', month: 'This Month', lastmonth: 'Last Month', qtd: 'QTD', ytd: 'YTD', year: 'Tahun', lastyear: 'Last Year', custom: 'Custom' };
 E.period = function (D, st) {
   const a = E.asOf(D), y = a.slice(0, 4), m = st.mode || 'mtd';
   let from, to = a, label = E.PRESETS[m];
-  if (m === 'day') { from = to = st.day || a; label = 'Harian'; }
+  if (m === 'lap') { from = D.mulai || E.som(a); label = E.fmtM(D.mulai || a) + ' – ' + E.fmtM(D.akhir); }
+  else if (m === 'day') { from = to = st.day || a; label = 'Harian'; }
   else if (m === 'week') { from = st.week ? E.weekStart(st.week) : E.weekStart(a); to = E.addDays(from, 6); if (to > a) to = a; if (to < from) to = from; label = 'Minggu W' + E.isoWeek(from).week; }
   else if (m === 'mtd') { from = E.som(a); label = 'MTD ' + E.fmtM(a); }
   else if (m === 'month') { from = (st.month || a.slice(0, 7)) + '-01'; to = E.eom(from); label = 'Bulan ' + E.fmtM(from); }
@@ -291,6 +295,7 @@ E.period = function (D, st) {
   else if (m === 'year') { const yy = st.year || y; from = yy + '-01-01'; to = yy + '-12-31'; label = 'Tahun ' + yy; }
   else if (m === 'lastyear') { from = (+y - 1) + '-01-01'; to = (+y - 1) + '-12-31'; label = 'Tahun ' + (+y - 1); }
   else { from = st.from || E.som(a); to = st.to || a; if (to < from) to = from; label = 'Custom'; }
+  if (D.mulai && to >= D.mulai && from < D.mulai) from = D.mulai;
   if (m === 'month' && from.slice(0, 7) === a.slice(0, 7) || m === 'year' && from.slice(0, 4) === y) { const full = to; to = to > a ? a : to; return { mode: m, from, to, label, full }; }
   return { mode: m, from, to, label };
 };
@@ -303,12 +308,16 @@ E.prev = p => {
   if (m === 'ytd' || m === 'year' || m === 'lastyear') return Object.assign(s(-12), { label: 'tahun lalu' });
   const n = E.diffDays(p.from, p.to) + 1; return { mode: 'custom', from: E.addDays(p.from, -n), to: E.addDays(p.to, -n), label: n === 1 ? 'hari sebelumnya' : 'periode sebelumnya' };
 };
-E.ly = p => p.mode === 'week' ? { mode: p.mode, from: E.addDays(p.from, -364), to: E.addDays(p.to, -364), label: 'LY' } : { mode: p.mode, from: E.addMonths(p.from, -12), to: E.addMonths(p.to, -12), label: 'LY' };
+E.ly = p => p.next ? p : p.mode === 'week' ? { mode: p.mode, from: E.addDays(p.from, -364), to: E.addDays(p.to, -364), label: 'LY' } : { mode: p.mode, from: E.addMonths(p.from, -12), to: E.addMonths(p.to, -12), label: 'LY' };
 E.std = function (D) {              // periode standar untuk tabel KPI
   const P = m => E.period(D, { mode: m }), mtd = P('mtd'), ytd = P('ytd');
   return { mtd, ytd, lm: P('lastmonth'), pmtd: E.prev(mtd), lymtd: E.ly(mtd), lyytd: E.ly(ytd), week: P('week'), pweek: E.prev(P('week')) };
 };
-E.lastMonths = (D, n, endM) => { const r = [], a = (endM || E.asOf(D).slice(0, 7)) + '-01'; for (let i = n - 1; i >= 0; i--) { const s = E.addMonths(a, -i), e = E.eom(s), as = E.asOf(D); r.push({ mode: 'month', from: s, to: e > as ? as : e, m: s.slice(0, 7) }); } return r; };
+E.lastMonths = (D, n, endM) => {   // dalam masa laporan: seluruh bulan laporan, bulan mendatang tampil kosong
+  const as = E.asOf(D), mk = s => { const e = E.eom(s); return s > as ? { mode: 'month', from: s, to: e, full: e, m: s.slice(0, 7), next: true } : { mode: 'month', from: s, to: e > as ? as : e, m: s.slice(0, 7) }; };
+  if (D.mulai && D.akhir < '9999') return E.months(D.mulai, D.akhir).slice(0, 24).map(m => mk(m + '-01'));
+  const r = [], a = (endM || as.slice(0, 7)) + '-01'; for (let i = n - 1; i >= 0; i--) r.push(mk(E.addMonths(a, -i))); return r;
+};
 E.growth = (k, cur, prev) => {     // % relatif untuk volume, poin persentase untuk rasio
   if (cur == null || prev == null) return null;
   const pp = k.unit === '%', v = pp ? cur - prev : prev ? (cur - prev) / prev * 100 : null;
@@ -404,7 +413,7 @@ E.insights = function (D, p, f, W) {      // W: {aps, moms, issues, today}
   if (erpOn) {
     const G = {}; cur.A.erp.forEach(r => { const v = G[r.vendor] = G[r.vendor] || { k: r.vendor, over: 0, rej: 0, tot: 0 }; v.over += r.g_over || 0; v.rej += r.reject || 0; v.tot += (r.fg || 0) + (r.reject || 0); });
     const vs = Object.values(G), ov = E.groupSum(cur.A.erpOpen, r => r.vendor, r => r.g_over).filter(x => x.v).map(x => ({ k: x.k, over: x.v })), T3 = cur.by.K3.target, hi = vs.filter(v => v.tot && v.rej / v.tot * 100 > T3).sort((a, b) => b.rej / b.tot - a.rej / a.tot);
-    if (ov.length) add({ kind: 'erpover', prio: 'High', tone: 'bad', kpi: 'K1', title: n0(cur.A.gOver) + ' grup produksi lewat deadline dan belum selesai', body: ov.slice(0, 4).map(v => v.k + ' ' + n0(v.over) + ' grup').join(', ') + '.' + (S.erpLate === 'erp' ? ' Mencakup semua MRP yang belum selesai. Grup ini belum masuk hitungan persentase tepat waktu.' : ''), src: 'Kinerja Vendor (Mini ERP)', reco: 'Minta konveksi terkait menetapkan tanggal selesai dan catat sebagai action plan.', page: 'output' });
+    if (ov.length) add({ kind: 'erpover', prio: 'High', tone: 'bad', kpi: 'K1', title: n0(cur.A.gOver) + ' grup produksi lewat deadline dan belum selesai', body: ov.slice(0, 4).map(v => v.k + ' ' + n0(v.over) + ' grup').join(', ') + '.' + (S.erpLate === 'erp' ? ' Grup ini belum masuk hitungan persentase tepat waktu.' : ''), src: 'Kinerja Vendor (Mini ERP)', reco: 'Minta konveksi terkait menetapkan tanggal selesai dan catat sebagai action plan.', page: 'output' });
     if (hi.length) add({ kind: 'erpreject', prio: 'High', tone: 'risk', kpi: 'K3', title: hi.length + ' dari ' + vs.filter(v => v.tot).length + ' konveksi melebihi batas reject', body: hi.slice(0, 4).map(v => v.k + ' ' + (v.rej / v.tot * 100).toFixed(2).replace('.', ',') + '%').join(', ') + ', batas ' + E.fmtV(cur.by.K3.k, T3) + '.', src: 'Kinerja Vendor (Mini ERP)', reco: 'Bahas dengan konveksi terkait dan minta corrective action beserta bukti.', page: 'quality' });
   }
   if (cur.A.end === as) {
