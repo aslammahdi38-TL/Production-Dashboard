@@ -37,7 +37,7 @@ Mini ERP API  →  Google Apps Script  →  Google Spreadsheet (database)
 | KPI | Mini ERP (vendor dan Konveksi Makassar) | Spreadsheet (in-house, termasuk jersey) |
 |---|---|---|
 | Produksi Tepat Waktu | Mini ERP: grup tepat waktu ÷ (tepat waktu + terlambat) | Production Orders |
-| Kapasitas Produksi Jersey | Tidak tersedia di Mini ERP | Quality Control + Master Produk |
+| Kapasitas Produksi Jersey (target 3.000 pcs/bulan, berstatus Belum Produksi sampai ada data jersey pertama) | Tidak tersedia di Mini ERP | Quality Control + Master Produk |
 | Cacat Produksi | Mini ERP: reject ÷ (finish good + reject) | Quality Control |
 | Yield Produksi | Mini ERP: yield FG, dibobot hasil cutting | Quality Control |
 | ROI Konveksi | Tidak tersedia di Mini ERP | Production Cost + Master Produk |
