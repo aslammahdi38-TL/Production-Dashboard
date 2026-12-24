@@ -39,6 +39,7 @@ E.DEFAULT_SETTINGS = {
   prorata: 'workdays',             // workdays | calendar
   otpBasis: 'po',                  // po | qty
   jerseyBasis: 'inhouse_good',     // inhouse_good | inhouse_out | all_good
+  jerseyJalan: 'belum',            // belum | ya ; belum = KPI sudah ditetapkan, produksi jersey belum berjalan
   roiMethod: 'transfer',           // transfer | vendor | investasi
   investment: 850000000,
   scoreCap: 100, missing: 'renormalize', erpMode: 'gabung', erpLate: 'erp', mulai: '2026-12-01', akhir: '2027-12-31', poAwal: 'W47', // gabung | transaksi ; erp | ketat
@@ -230,13 +231,15 @@ E.agg = function (D, from, to, f) {
   const isJ = r => r.o.P.cat === 'Jersey', jb = D.settings.jerseyBasis;
   const jset = jb === 'inhouse_out' ? daily.filter(r => isJ(r) && r.o.L.type === 'In-House') : qc.filter(r => isJ(r) && (jb === 'all_good' || r.o.L.type === 'In-House'));
   const nonJersey = f && ((f.cat && f.cat !== 'Jersey') || (f.type === 'External Vendor' && jb !== 'all_good'));
-  A.jersey = nonJersey || !(jb === 'inhouse_out' ? daily : qc).some(r => !r.erp) ? null : (jset.length || !keys.length) ? sum(jset, r => jb === 'inhouse_out' ? r.out : r.good) : null;
+  A.jersey = E.jerseyBelum(D) || nonJersey || !(jb === 'inhouse_out' ? daily : qc).some(r => !r.erp) ? null : (jset.length || !keys.length) ? sum(jset, r => jb === 'inhouse_out' ? r.out : r.good) : null;
   D.cache.set(key, A);
   return A;
 };
 
 /* ---------- KPI ---------- */
-E.STATUS = { ok: 'Achieved', risk: 'At Risk', bad: 'Not Achieved', none: 'No Data' };
+/* jersey belum diproduksi: bukan nol dan bukan data hilang. Selesai sendiri begitu ada data jersey pertama */
+E.jerseyBelum = D => { const k = 'jerseyBelum'; if (D.cache.has(k)) return D.cache.get(k); const v = D.settings.jerseyJalan !== 'ya' && ![...(D.qc || []), ...(D.daily || [])].some(r => r.o && r.o.P && r.o.P.cat === 'Jersey'); D.cache.set(k, v); return v; };
+E.STATUS = { ok: 'Achieved', risk: 'At Risk', bad: 'Not Achieved', none: 'No Data', plan: 'Belum Produksi' };
 E.basis = function (D, id, A) {   // [nilai, pembilang, penyebut]
   const S = D.settings;
   if (id === 'K1') {
@@ -270,9 +273,9 @@ E.kpis = function (D, p, f) {
   const A = E.agg(D, p.from, p.to, f), S = D.settings, end = A.end < p.from ? p.from : A.end;
   const list = D.kpi.map(k => {
     const [actual, num, den] = E.basis(D, k.id, A);
-    const target = k.id === 'K2' ? E.capTarget(D, p.from, p.full || end) : E.monthTarget(D, k.id, end.slice(0, 7));
+    const std = E.monthTarget(D, k.id, end.slice(0, 7)), plan = k.id === 'K2' && E.jerseyBelum(D), target = k.id === 'K2' && !plan ? E.capTarget(D, p.from, p.full || end) : std;
     const ach = E.ach(k, actual, target), score = ach == null ? null : Math.min(ach, +S.scoreCap);
-    return { id: k.id, k, actual, num, den, target, ach, score, weight: +k.weight, weighted: score == null ? null : score * k.weight / 100, gap: actual == null ? null : actual - target, status: E.status(k, actual, target) };
+    return { id: k.id, k, actual, num, den, target, std, ach, score, weight: +k.weight, weighted: score == null ? null : score * k.weight / 100, gap: actual == null ? null : actual - target, status: plan ? 'plan' : E.status(k, actual, target) };
   });
   const av = list.filter(x => x.score != null), w = sum(av, x => x.weight), W = sum(list, x => x.weight);
   const total = av.length ? sum(av, x => x.weighted) / (S.missing === 'zero' ? W : w) * 100 : null;
