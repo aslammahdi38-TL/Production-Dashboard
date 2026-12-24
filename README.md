@@ -44,4 +44,6 @@ Mini ERP API  →  Google Apps Script  →  Google Spreadsheet (database)
 
 KPI tanpa data tampil sebagai *No Data*, bukan nol.
 
-Periode vendor mengikuti kode MRP: W48 masuk minggu kalender ke-48. Bila produksi berjalan beberapa minggu setelah kode MRP, atur *Settings › Perhitungan › Geser minggu MRP*.
+PO berjalan adalah MRP terbaru yang sudah punya grup selesai atau lewat deadline di Mini ERP. MRP sesudahnya tampil di *Pengisian vendor per PO*, tetapi belum dihitung di KPI.
+
+Periode vendor mengikuti kode MRP: W47 masuk minggu kalender ke-47. Bila produksi berjalan beberapa minggu setelah kode MRP, atur *Settings › Perhitungan › Geser minggu MRP*.
