@@ -15,8 +15,11 @@ var TBL = {
   def: { sheet: 'Defect Records', key: ['d', 'po', 'cat', 'proc'], cols: [['d', 'Tanggal', 's'], ['po', 'No. PO', 's'], ['cat', 'Kategori Defect', 's'], ['proc', 'Proses', 's'], ['qty', 'Qty', 'n'], ['src', 'Sumber', 's']] },
   cost: { sheet: 'Production Cost', key: ['d', 'po'], cols: [['d', 'Tanggal', 's'], ['po', 'No. PO', 's'], ['qty', 'Qty', 'n'], ['mat', 'Biaya Material', 'n'], ['lab', 'Biaya Tenaga Kerja / Maklon', 'n'], ['ovh', 'Biaya Overhead', 'n'], ['rwk', 'Biaya Rework', 'n'], ['bud', 'Budget', 'n'], ['src', 'Sumber', 's']] },
   vend: { sheet: 'Vendor Production', key: ['d', 'po'], cols: [['d', 'Tanggal Terima', 's'], ['vendor', 'Vendor', 's'], ['po', 'No. PO', 's'], ['recv', 'Qty Diterima', 'n'], ['ret', 'Qty Retur', 'n'], ['price', 'Harga Maklon', 'n'], ['src', 'Sumber', 's']] },
-  erp: { sheet: 'Kinerja Vendor ERP', key: ['mrp', 'vendor_id'], cols: [['mrp', 'MRP', 's'], ['vendor_id', 'Kode Vendor', 's'], ['vendor', 'Vendor', 's'], ['mulai', 'Minggu Mulai', 's'], ['qty_po', 'Qty PO', 'n'], ['target', 'Target Roll Dicutting', 'n'], ['cut', 'Hasil Cutting', 'n'], ['fg', 'Finish Good', 'n'], ['reject', 'Reject', 'n'], ['rework', 'Rework', 'n'], ['y_cut', 'Yield Cutting %', 'n'], ['y_fg', 'Yield FG %', 'n'], ['r_rej', 'Reject Rate %', 'n'], ['g', 'Grup', 'n'], ['g_ok', 'Grup Tepat Waktu', 'n'], ['g_late', 'Grup Terlambat', 'n'], ['g_over', 'Lewat Deadline Belum Selesai', 'n'], ['g_open', 'Grup Belum Selesai', 'n'], ['g_nodate', 'Selesai Tanpa Tanggal', 'n'], ['ot', 'Tepat Waktu %', 'n'], ['done', 'Produksi Selesai', 'b'], ['over', 'Masa Produksi Habis', 'b'], ['cap', 'Kapasitas per Minggu', 'n'], ['ovc', 'Output vs Kapasitas %', 'n']] }
+  erp: { sheet: 'Kinerja Vendor ERP', key: ['mrp', 'vendor_id'], cols: [['mrp', 'MRP', 's'], ['vendor_id', 'Kode Vendor', 's'], ['vendor', 'Vendor', 's'], ['mulai', 'Minggu Mulai', 's'], ['qty_po', 'Qty PO', 'n'], ['target', 'Target Roll Dicutting', 'n'], ['cut', 'Hasil Cutting', 'n'], ['fg', 'Finish Good', 'n'], ['reject', 'Reject', 'n'], ['rework', 'Rework', 'n'], ['y_cut', 'Yield Cutting %', 'n'], ['y_fg', 'Yield FG %', 'n'], ['r_rej', 'Reject Rate %', 'n'], ['g', 'Grup', 'n'], ['g_ok', 'Grup Tepat Waktu', 'n'], ['g_late', 'Grup Terlambat', 'n'], ['g_over', 'Lewat Deadline Belum Selesai', 'n'], ['g_open', 'Grup Belum Selesai', 'n'], ['g_nodate', 'Selesai Tanpa Tanggal', 'n'], ['ot', 'Tepat Waktu %', 'n'], ['done', 'Produksi Selesai', 'b'], ['over', 'Masa Produksi Habis', 'b'], ['cap', 'Kapasitas per Minggu', 'n'], ['ovc', 'Output vs Kapasitas %', 'n']] },
+  /* API hanya mengirim total berjalan. Sheet ini mencatat tanggal bertambahnya angka, jadi jumlah per PO dan vendor selalu sama dengan total di Mini ERP */
+  isi: { sheet: 'Pengisian Vendor', key: ['d', 'mrp', 'vendor_id', 'jenis'], cols: [['d', 'Tanggal Isi', 's'], ['mrp', 'MRP', 's'], ['vendor_id', 'Kode Vendor', 's'], ['vendor', 'Vendor', 's'], ['jenis', 'Jenis', 's'], ['qty_po', 'Qty PO Masuk Produksi', 'n'], ['target', 'Target Roll Dicutting', 'n'], ['cut', 'Hasil Cutting', 'n'], ['fg', 'Finish Good', 'n'], ['reject', 'Reject', 'n'], ['rework', 'Rework', 'n'], ['g_ok', 'Grup Tepat Waktu', 'n'], ['g_late', 'Grup Terlambat', 'n'], ['g_nodate', 'Selesai Tanpa Tanggal', 'n'], ['sls', 'PO Selesai', 'n'], ['y_fg', 'Yield FG % Saat Itu', 'n'], ['cut_t', 'Total Cutting Saat Itu', 'n']] }
 };
+var ISI_AWAL = '2026-12-01', ISI_F = ['qty_po', 'target', 'cut', 'fg', 'reject', 'rework', 'g_ok', 'g_late', 'g_nodate', 'sls'];
 var ENT = {
   action_plans: { sheet: 'Action Plans', cols: [['id', 'Action ID', 's'], ['kpi', 'Related KPI', 's'], ['issue', 'Issue / Problem', 's'], ['cause', 'Root Cause', 's'], ['corrective', 'Corrective Action', 's'], ['preventive', 'Preventive Action', 's'], ['expected', 'Expected Impact', 's'], ['pic', 'PIC', 's'], ['support', 'Supporting Department', 's'], ['priority', 'Priority', 's'], ['start', 'Start Date', 's'], ['due', 'Due Date', 's'], ['progress', 'Progress', 'n'], ['status', 'Status', 's'], ['latest', 'Latest Update', 's'], ['updated', 'Tanggal Update', 's'], ['impact', 'Actual Impact', 's'], ['evidence', 'Evidence (JSON)', 'j'], ['log', 'Riwayat (JSON)', 'j']] },
   mgmt_reviews: { sheet: 'Verifikasi Management', cols: [['id', 'Action ID', 's'], ['verified', 'Verified', 'b'], ['effective', 'Efektivitas', 's'], ['at', 'Tanggal Verifikasi', 's'], ['escalate', 'Eskalasi Manual', 'n'], ['notes', 'Catatan (JSON)', 'j']] },
@@ -153,9 +156,22 @@ function mulaiMrp_(mrp, jalan) {
   return null;
 }
 function num_(v) { return v === null || v === undefined || v === '' || !isFinite(v) ? null : Number(v); }
+/* selisih antara total terbaru dan jumlah yang sudah tercatat = pengisian baru, diberi tanggal hari ini. Qty PO dihitung sejak finish good mulai diisi atau ada grup yang selesai / lewat deadline */
+function catatIsi_(baris, arsip) {
+  var p = props_(), first = !p.getProperty('ISI_MULAI'), hari = first ? ISI_AWAL : today_(), jenis = first ? 'Saldo awal' : 'Pengisian', cur = read_(TBL.isi), sum = {}, at = {}, ubah = false, baru = [], n = 0;
+  if (arsip.length) { cur.forEach(function (o) { arsip.forEach(function (a) { if (o.vendor_id === a.vendor_id && o.mrp + ' ' + a.mulai.slice(0, 4) === a.mrp) { o.mrp = a.mrp; ubah = true; } }); }); if (ubah) { replaceAll_(TBL.isi, cur.map(strip_)); cur = read_(TBL.isi); } }
+  cur.forEach(function (o) { var k = o.mrp + '|' + o.vendor_id, s = sum[k] = sum[k] || { mrp: o.mrp, vendor_id: o.vendor_id, vendor: o.vendor }; ISI_F.forEach(function (f) { s[f] = (s[f] || 0) + (o[f] || 0); }); if (o.d === hari && o.jenis === jenis) at[k] = o; });
+  var proses = function (k, o, tot) {
+    var s = sum[k] || {}, d = {}, ada = false; ISI_F.forEach(function (f) { d[f] = (tot[f] || 0) - (s[f] || 0); if (d[f]) ada = true; }); if (!ada) return; n++;
+    var e = at[k], x = { d: hari, mrp: o.mrp, vendor_id: o.vendor_id, vendor: o.vendor, jenis: jenis, y_fg: tot.y_fg === undefined ? null : tot.y_fg, cut_t: tot.cut || 0 }; ISI_F.forEach(function (f) { x[f] = d[f] + (e ? e[f] || 0 : 0); }); if (e) writeAt_(TBL.isi, e._r, x); else baru.push(x);
+  }, ada = {};
+  baris.forEach(function (o) { var k = o.mrp + '|' + o.vendor_id, mulai = (o.fg || 0) > 0 || (o.g_ok || 0) + (o.g_late || 0) + (o.g_over || 0) + (o.g_nodate || 0) > 0 || o.done; ada[k] = 1; proses(k, o, { qty_po: mulai ? o.qty_po : 0, target: o.target, cut: o.cut, fg: o.fg, reject: o.reject, rework: o.rework, g_ok: o.g_ok, g_late: o.g_late, g_nodate: o.g_nodate, sls: o.done ? 1 : 0, y_fg: o.y_fg }); });
+  Object.keys(sum).forEach(function (k) { if (!ada[k]) proses(k, sum[k], {}); });
+  append_(TBL.isi, baru); if (first) p.setProperty('ISI_MULAI', today_()); if (n || ubah) bump_('isi'); return n;
+}
 function tarikErp() {
   var p = props_(), st = { at: now_(), ok: false, msg: '' }, prev = {}; try { prev = JSON.parse(p.getProperty('ERP_STATUS') || '{}'); } catch (e) { }
-  st.dibuat = prev.dibuat || null; st.sukses = prev.sukses || null;
+  st.dibuat = prev.dibuat || null; st.sukses = prev.sukses || null; st.isi_mulai = prev.isi_mulai || null;
   try {
     var key = p.getProperty('ERP_API_KEY'); if (!key) throw new Error('Kunci Mini ERP belum disimpan. Buka spreadsheet, menu Dashboard Produksi, Simpan kunci Mini ERP.');
     var r = UrlFetchApp.fetch(p.getProperty('ERP_API_URL') || ERP_URL_DEFAULT, { headers: { Authorization: 'Bearer ' + key }, muteHttpExceptions: true }), code = r.getResponseCode();
@@ -175,8 +191,9 @@ function tarikErp() {
       var tot = Object.keys(seen).length, live = {}; Object.keys(seen).forEach(function (k) { live[seen[k].mrp] = 1; });
       /* tarikan selalu lengkap: baris yang hilang pada MRP yang masih dikirim berarti sudah dikoreksi di ERP. MRP yang tidak dikirim lagi disimpan sebagai riwayat */
       var drop = 0; Object.keys(old).forEach(function (k) { if (seen[k]) return; if (live[old[k].mrp]) drop++; else seen[k] = strip_(old[k]); }); arsip.forEach(function (o) { seen[o.mrp + '|' + o.vendor_id] = o; });
+      if (tot) catatIsi_(Object.keys(seen).map(function (k) { return seen[k]; }), arsip);
       if (tot && (n || u || drop)) { replaceAll_(TBL.erp, Object.keys(seen).sort().map(function (k) { return seen[k]; })); bump_('erp'); }
-      st.ok = true; st.dibuat = d.dibuat_pada || null; st.sukses = st.at; st.msg = tot + ' baris dibaca, ' + n + ' baru, ' + u + ' diperbarui' + (drop ? ', ' + drop + ' dihapus karena tidak ada lagi di ERP' : '') + '.';
+      st.isi_mulai = p.getProperty('ISI_MULAI'); st.ok = true; st.dibuat = d.dibuat_pada || null; st.sukses = st.at; st.msg = tot + ' baris dibaca, ' + n + ' baru, ' + u + ' diperbarui' + (drop ? ', ' + drop + ' dihapus karena tidak ada lagi di ERP' : '') + '.';
     } finally { lock.releaseLock(); }
   } catch (e) { st.msg = String(e.message || e).slice(0, 300); }
   p.setProperty('ERP_STATUS', JSON.stringify(st)); return st;
@@ -260,7 +277,7 @@ function putCfg_(id, v, note, u) {
 }
 function del_(q, u) { need_(u, ['ms']); var def = ENT[q.coll]; if (!def) fail_('Jenis data tidak dikenal.'); var o = read_(def).filter(function (x) { return x.id === q.id; })[0]; if (o) { removeRows_(def, [o._r]); bump_(q.coll); log_(u, 'Hapus', q.coll, q.id, strip_(o), {}); } return { ok: 1 }; }
 function rows_(q, u) {
-  need_(u, ['ms', 'head']); var def = TBL[q.t]; if (!def || q.t === 'erp') fail_('Tabel tidak dikenal.'); var kf = function (o) { return def.key.map(function (k) { return o[k] === null || o[k] === undefined ? '' : String(o[k]); }).join('|'); }, at = {}, cur = read_(def); cur.forEach(function (o) { (at[kf(o)] = at[kf(o)] || []).push(o); });
+  need_(u, ['ms', 'head']); var def = TBL[q.t]; if (!def || q.t === 'erp' || q.t === 'isi') fail_('Tabel tidak dikenal.'); var kf = function (o) { return def.key.map(function (k) { return o[k] === null || o[k] === undefined ? '' : String(o[k]); }).join('|'); }, at = {}, cur = read_(def); cur.forEach(function (o) { (at[kf(o)] = at[kf(o)] || []).push(o); });
   var add = q.add || [], rm = q.rm || [], addK = {}, kill = [], fresh = []; if (add.length + rm.length > 20000) fail_('Maksimum 20.000 baris sekali simpan.');
   add.forEach(function (o) { def.key.forEach(function (k) { if (o[k] === null || o[k] === undefined || o[k] === '') fail_('Kolom kunci kosong.'); }); addK[kf(o)] = o; });
   rm.forEach(function (o) { var k = kf(o); if (!addK[k] && at[k]) at[k].forEach(function (x) { kill.push(x._r); }); });
