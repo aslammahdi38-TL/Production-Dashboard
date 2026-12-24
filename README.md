@@ -34,7 +34,7 @@ Mini ERP API  →  Google Apps Script  →  Google Spreadsheet (database)
 
 ## Sumber data tiap KPI
 
-| KPI | Vendor | In-house |
+| KPI | Mini ERP (vendor dan Konveksi Makassar) | Spreadsheet (in-house, termasuk jersey) |
 |---|---|---|
 | Produksi Tepat Waktu | Mini ERP: grup tepat waktu ÷ (tepat waktu + terlambat) | Production Orders |
 | Kapasitas Produksi Jersey | Tidak tersedia di Mini ERP | Quality Control + Master Produk |
