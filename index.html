@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Production Management Control Center</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" type="image/png" href="assets/icon.png">
+<link rel="apple-touch-icon" href="assets/icon.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="gate"></div>
+<aside id="side" aria-label="Navigasi">
+  <div class="brand"><img class="lgo" src="assets/logo.png" alt="Tigalapan Indonesia" width="180" height="50"><img class="lgi" src="assets/icon.png" alt="Tigalapan Indonesia" width="36" height="36"><span>Production Control Center</span></div>
+  <nav id="nav"></nav>
+  <p class="tag">Be Different, Be Better, Grow Together.</p>
+</aside>
+<div id="scrim"></div>
+<div id="wrap">
+  <div id="top">
+    <div class="trow">
+      <button class="ib" data-a="menu" aria-label="Buka atau ciutkan menu"><svg class="ic" viewBox="0 0 20 20"><path d="M3 5h14M3 10h14M3 15h14"/></svg></button>
+      <h1 id="ptitle">Executive Overview</h1>
+      <span id="demo" hidden data-tip="Angka pada dashboard ini adalah data contoh, bukan data aktual perusahaan">Demo Data</span>
+      <span id="upd"></span>
+      <button id="role" data-a="role" aria-label="Peran Anda"></button>
+      <button class="ib" data-a="theme" aria-label="Ganti mode terang atau gelap" data-tip="Mode terang / gelap"><svg class="ic" viewBox="0 0 20 20"><path d="M16 12A7 7 0 118 4a5.500 5.500 0 008 8z"/></svg></button>
+      <button class="ib" data-a="present" aria-label="Presentation mode" data-tip="Presentation mode"><svg class="ic" viewBox="0 0 20 20"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/></svg></button>
+    </div>
+    <div id="slowb" hidden>Koneksi ke database tertunda. Data yang tampil mungkin belum terbaru.</div>
+    <div id="fbar" hidden></div>
+    <div id="pop" hidden></div>
+  </div>
+  <main id="main" tabindex="-1"><div class="empty"><h2>Memuat data produksi</h2><p>KPI dihitung langsung dari database setiap kali halaman dibuka.</p></div></main>
+</div>
+<div id="pres"><b></b><small></small><button class="ib" data-a="pprev" aria-label="Sebelumnya"><svg class="ic" viewBox="0 0 20 20"><path d="M12 4l-6 6 6 6"/></svg></button><i></i><button class="ib" data-a="pnext" aria-label="Berikutnya"><svg class="ic" viewBox="0 0 20 20"><path d="M8 4l6 6-6 6"/></svg></button><button class="ib" data-a="pexit" aria-label="Keluar dari presentasi"><svg class="ic" viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></svg></button></div>
+<dialog id="dlg"></dialog>
+<div id="tip" hidden></div>
+<div id="toasts" role="status" aria-live="polite"></div>
+<script src="js/config.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/store.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/pages.js"></script>
+<script src="js/admin.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
