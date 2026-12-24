@@ -43,3 +43,5 @@ Mini ERP API  →  Google Apps Script  →  Google Spreadsheet (database)
 | ROI Konveksi | Tidak tersedia di Mini ERP | Production Cost + Master Produk |
 
 KPI tanpa data tampil sebagai *No Data*, bukan nol.
+
+Periode vendor mengikuti kode MRP: W48 masuk minggu kalender ke-48. Bila produksi berjalan beberapa minggu setelah kode MRP, atur *Settings › Perhitungan › Geser minggu MRP*.
